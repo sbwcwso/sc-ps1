@@ -3,6 +3,10 @@
  */
 package twitter;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +28,7 @@ import java.util.Set;
  * private methods or classes if you like.
  */
 public class SocialNetwork {
-
+    private static final java.util.regex.Pattern HASHTAG_PATTERN = java.util.regex.Pattern.compile("(?<!\\w)#(?<hashtag>\\w+)");
     /**
      * Guess who might follow whom, from evidence found in tweets.
      * 
@@ -41,7 +45,47 @@ public class SocialNetwork {
      *         either authors or @-mentions in the list of tweets.
      */
     public static Map<String, Set<String>> guessFollowsGraph(List<Tweet> tweets) {
-        throw new RuntimeException("not implemented");
+        Map<String, Set<String>> followsGraph = new HashMap<>();
+        Map<String, Set<String>> hashTagUsers = new HashMap<>();
+
+        // - Basic kind of evidence
+        // - Common hashtags evidence.
+        // -- People who share the same hashtag, will mutually follow each other.
+        // -- The hashtag is case-insensitive and can only consist of letters, numbers, and underscores.
+        // -- A hashtag begins with #, and its beginning and end should not include other
+        //    valid characters in the hashtag
+        for (Tweet tweet: tweets) {
+            String username = tweet.getAuthor().toLowerCase();
+            Set<String> values = followsGraph.computeIfAbsent(username, key -> new HashSet<>());
+            for (String mentionedUser: Extract.getMentionedUsers(Arrays.asList(tweet))) {
+                String lowercaseMentionedUser = mentionedUser.toLowerCase();
+                if (!lowercaseMentionedUser.equals(username)) {
+                    values.add(lowercaseMentionedUser);
+                }
+            }
+
+            String text = tweet.getText();
+            java.util.regex.Matcher matcher = HASHTAG_PATTERN.matcher(text);
+            while (matcher.find()) {
+                String hashtag = matcher.group("hashtag").toLowerCase();
+                Set<String> users = hashTagUsers.computeIfAbsent(hashtag, key -> new HashSet<>());
+                users.add(username);
+            }
+        }
+
+        for (Set<String> usernames: hashTagUsers.values()) {
+            for (String firstUser: usernames) {
+                for (String secondUser: usernames) {
+                    if (!firstUser.equals(secondUser)) {
+                        followsGraph.computeIfAbsent(firstUser, key -> new HashSet<>()).add(secondUser);
+                        followsGraph.computeIfAbsent(secondUser, key -> new HashSet<>()).add(firstUser);
+                    }
+                }
+            }
+        }
+       
+
+        return followsGraph;
     }
 
     /**
@@ -54,7 +98,22 @@ public class SocialNetwork {
      *         descending order of follower count.
      */
     public static List<String> influencers(Map<String, Set<String>> followsGraph) {
-        throw new RuntimeException("not implemented");
+        Map<String, Integer> influencersMap = new HashMap<>();
+
+        for (Map.Entry<String, Set<String>> entry: followsGraph.entrySet()) {
+            String lowercaseKey = entry.getKey().toLowerCase();
+            influencersMap.putIfAbsent(lowercaseKey, 0);
+
+            for (String value: entry.getValue()) {
+                String lowercaseValue = value.toLowerCase();
+                influencersMap.putIfAbsent(lowercaseValue, 0);
+                influencersMap.computeIfPresent(lowercaseValue, (username, followers) -> (followers + 1));
+            }
+        }
+
+        List<String> influencersList = new ArrayList<>(influencersMap.keySet());
+        influencersList.sort((key1, key2) -> influencersMap.get(key2).compareTo(influencersMap.get(key1)));
+        return influencersList;
     }
 
 }
